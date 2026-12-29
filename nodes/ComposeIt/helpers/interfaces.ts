@@ -10,3 +10,11 @@ export interface DataSourceDefinition {
 	isRoot?: boolean;
 	schema?: Record<string, PropertyDefinition>;
 }
+
+export type ComposeItPlatform = 'airtable' | 'baserow' | 'nocodb' | 'fibery';
+
+export interface DocusealConnection {
+	id: string;
+	name?: string;
+	type: string;
+}

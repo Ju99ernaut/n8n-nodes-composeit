@@ -1,6 +1,7 @@
 import {
 	NodeConnectionTypes,
 	NodeApiError,
+	NodeOperationError,
 	type INodeType,
 	type INodeTypeDescription,
 	type IExecuteFunctions,
@@ -11,8 +12,15 @@ import {
 	type IDataObject,
 	type JsonObject,
 } from 'n8n-workflow';
-import { parseDatasourcesToResourceMapperFields } from './helpers/utils';
-import type { DataSourceDefinition } from './helpers/interfaces';
+import {
+	COMPOSEIT_API_BASE_URL,
+	normalizeOptionalString,
+	parseBatchItems,
+	parseDatasourcesToResourceMapperFields,
+	parseOptionalTemplateVersion,
+	parseRecordIds,
+} from './helpers/utils';
+import type { DataSourceDefinition, DocusealConnection } from './helpers/interfaces';
 
 export class ComposeIt implements INodeType {
 	description: INodeTypeDescription = {
@@ -49,6 +57,7 @@ export class ComposeIt implements INodeType {
 				],
 				default: 'template',
 			},
+			// Template Operations
 			{
 				displayName: 'Operation',
 				name: 'operation',
@@ -61,10 +70,28 @@ export class ComposeIt implements INodeType {
 				},
 				options: [
 					{
+						name: 'Batch Generate Documents',
+						value: 'batchGenerate',
+						action: 'Batch generate documents',
+						description: 'Generate multiple documents in a batch',
+					},
+					{
+						name: 'Batch Generate Platform Documents',
+						value: 'batchGeneratePlatform',
+						action: 'Batch generate platform documents',
+						description: 'Generate multiple documents for platform records in a batch',
+					},
+					{
 						name: 'Generate',
 						value: 'generate',
 						action: 'Generate a document',
 						description: 'Merge template with data and get the selected outputs',
+					},
+					{
+						name: 'Generate Platform Document',
+						value: 'generatePlatform',
+						action: 'Generate a platform document',
+						description: 'Generate a document from a platform record',
 					},
 					{
 						name: 'Update',
@@ -75,6 +102,28 @@ export class ComposeIt implements INodeType {
 				],
 				default: 'generate',
 			},
+			// Shared Platform Selector
+			{
+				displayName: 'Platform',
+				name: 'platform',
+				type: 'options',
+				required: true,
+				options: [
+					{ name: 'Airtable', value: 'airtable' },
+					{ name: 'Baserow', value: 'baserow' },
+					{ name: 'Fibery', value: 'fibery' },
+					{ name: 'NocoDB', value: 'nocodb' },
+				],
+				default: 'airtable',
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['generatePlatform', 'batchGeneratePlatform'],
+					},
+				},
+				description: 'Platform integration to fetch records from',
+			},
+			// Shared Template Selector
 			{
 				displayName: 'Template Name or ID',
 				name: 'templateId',
@@ -87,12 +136,19 @@ export class ComposeIt implements INodeType {
 				displayOptions: {
 					show: {
 						resource: ['template'],
-						operation: ['update', 'generate'],
+						operation: [
+							'update',
+							'generate',
+							'generatePlatform',
+							'batchGenerate',
+							'batchGeneratePlatform',
+						],
 					},
 				},
 				description:
 					'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
 			},
+			// Template: Update fields
 			{
 				displayName: 'Name',
 				name: 'name',
@@ -135,6 +191,7 @@ export class ComposeIt implements INodeType {
 				},
 				description: 'Whether the templates are published to generate without watermark',
 			},
+			// Template: Generate fields
 			{
 				displayName: 'Template Version',
 				name: 'templateVersion',
@@ -168,6 +225,89 @@ export class ComposeIt implements INodeType {
 				},
 				description: 'Formats to get after merging',
 			},
+			// Template: Generate Platform Document fields
+			{
+				displayName: 'Table ID',
+				name: 'tableId',
+				type: 'string',
+				required: true,
+				default: '',
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['generatePlatform'],
+					},
+				},
+				description: 'ID of the table containing the record',
+			},
+			{
+				displayName: 'Record ID',
+				name: 'recordId',
+				type: 'string',
+				required: true,
+				default: '',
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['generatePlatform'],
+					},
+				},
+				description: 'ID of the record to generate a document from',
+			},
+			{
+				displayName: 'Base ID',
+				name: 'baseId',
+				type: 'string',
+				default: '',
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['generatePlatform'],
+					},
+				},
+				description: 'Required for Airtable, Baserow, and NocoDB; optional for Fibery',
+			},
+			{
+				displayName: 'Formats',
+				name: 'formats',
+				type: 'multiOptions',
+				options: [
+					{ name: 'HTML', value: 'html' },
+					{ name: 'Image', value: 'image' },
+					{ name: 'MJML', value: 'mjml' },
+					{ name: 'PDF', value: 'pdf' },
+				],
+				default: ['pdf'],
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['generatePlatform'],
+					},
+				},
+				description: 'Formats to generate from the platform record',
+			},
+			// Shared Formats for Batch operations
+			{
+				displayName: 'Formats',
+				name: 'formats',
+				type: 'multiOptions',
+				options: [
+					{ name: 'HTML', value: 'html' },
+					{ name: 'Image', value: 'image' },
+					{ name: 'MJML', value: 'mjml' },
+					{ name: 'PDF', value: 'pdf' },
+				],
+				required: true,
+				default: ['pdf'],
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['batchGenerate', 'batchGeneratePlatform'],
+					},
+				},
+				description: 'Formats to generate for each item in the batch',
+			},
+			// Shared Image Type
 			{
 				displayName: 'Image Type',
 				name: 'imageType',
@@ -180,12 +320,13 @@ export class ComposeIt implements INodeType {
 				displayOptions: {
 					show: {
 						resource: ['template'],
-						operation: ['generate'],
+						operation: ['generate', 'batchGenerate', 'batchGeneratePlatform'],
 						formats: ['image'],
 					},
 				},
 				description: 'Format of the image output',
 			},
+			// Template: Generate remaining backward-compatible fields
 			{
 				displayName: 'Test',
 				name: 'isTest',
@@ -257,6 +398,295 @@ export class ComposeIt implements INodeType {
 				},
 				description: 'Fields schema mapped to input data',
 			},
+			// Template: Generate Options (expiresAt & DocuSeal)
+			{
+				displayName: 'Additional Fields',
+				name: 'options',
+				type: 'collection',
+				placeholder: 'Add Field',
+				default: {},
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['generate'],
+					},
+				},
+				options: [
+					{
+						displayName: 'DocuSeal Connection Name or ID',
+						name: 'docusealConnection',
+						type: 'options',
+						typeOptions: {
+							loadOptionsMethod: 'getDocusealConnections',
+						},
+						default: '',
+						description:
+							'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+					},
+					{
+						displayName: 'Expires At',
+						name: 'expiresAt',
+						type: 'dateTime',
+						default: '',
+						description:
+							'ISO 8601 expiration timestamp for generated download links (default: 24 hours)',
+					},
+					{
+						displayName: 'Send for Signature',
+						name: 'sendForSignature',
+						type: 'boolean',
+						default: false,
+						description:
+							'Whether to initiate a DocuSeal e-signature request using the compiled PDF',
+					},
+				],
+			},
+			// Template: Batch Generate Documents fields
+			{
+				displayName: 'Items',
+				name: 'items',
+				type: 'json',
+				required: true,
+				default: '[\n  {\n    "data": {}\n  }\n]',
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['batchGenerate'],
+					},
+				},
+				description:
+					'JSON array of items to generate. Each item supports data, metadata, expiresAt, formats, and docusealSettings.',
+			},
+			// Template: Batch Generate Platform Documents fields
+			{
+				displayName: 'Base ID',
+				name: 'baseId',
+				type: 'string',
+				default: '',
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['batchGeneratePlatform'],
+					},
+				},
+				description: 'Required for Airtable, Baserow, and NocoDB; optional for Fibery',
+			},
+			{
+				displayName: 'Table ID',
+				name: 'tableId',
+				type: 'string',
+				default: '',
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['batchGeneratePlatform'],
+					},
+				},
+				description: 'Table ID for the platform records',
+			},
+			{
+				displayName: 'Record IDs',
+				name: 'recordIds',
+				type: 'string',
+				required: true,
+				default: '',
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['batchGeneratePlatform'],
+					},
+				},
+				description: 'Comma-separated list of record IDs or an array via an expression',
+			},
+			// Template: Generate Platform Document Additional Fields
+			{
+				displayName: 'Additional Fields',
+				name: 'additionalFields',
+				type: 'collection',
+				placeholder: 'Add Field',
+				default: {},
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['generatePlatform'],
+					},
+				},
+				options: [
+					{
+						displayName: 'Attachment Field',
+						name: 'attachmentField',
+						type: 'string',
+						default: '',
+						description: 'Field name or ID on the platform record to attach generated outputs',
+					},
+					{
+						displayName: 'DocuSeal Connection Name or ID',
+						name: 'docusealConnection',
+						type: 'options',
+						typeOptions: {
+							loadOptionsMethod: 'getDocusealConnections',
+						},
+						default: '',
+						description:
+							'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+					},
+					{
+						displayName: 'Overwrite Existing',
+						name: 'overwriteExisting',
+						type: 'boolean',
+						default: false,
+						description: 'Whether to overwrite existing attachments on the platform record',
+					},
+					{
+						displayName: 'Send for Signature',
+						name: 'sendForSignature',
+						type: 'boolean',
+						default: false,
+						description:
+							'Whether to initiate a DocuSeal e-signature request using the compiled PDF',
+					},
+					{
+						displayName: 'Template Version',
+						name: 'templateVersion',
+						type: 'number',
+						typeOptions: {
+							minValue: 1,
+							numberPrecision: 0,
+						},
+						default: 1,
+						description: 'Specific version of a template to use',
+					},
+					{
+						displayName: 'Test',
+						name: 'isTest',
+						type: 'boolean',
+						default: false,
+						description: 'Whether to get test generation with watermark',
+					},
+				],
+			},
+			// Template: Batch Generate Documents Additional Fields
+			{
+				displayName: 'Additional Fields',
+				name: 'additionalFields',
+				type: 'collection',
+				placeholder: 'Add Field',
+				default: {},
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['batchGenerate'],
+					},
+				},
+				options: [
+					{
+						displayName: 'DocuSeal Connection Name or ID',
+						name: 'docusealConnection',
+						type: 'options',
+						typeOptions: {
+							loadOptionsMethod: 'getDocusealConnections',
+						},
+						default: '',
+						description:
+							'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+					},
+					{
+						displayName: 'Expires At',
+						name: 'expiresAt',
+						type: 'dateTime',
+						default: '',
+						description:
+							'ISO 8601 expiration timestamp for generated download links (default: 24 hours)',
+					},
+					{
+						displayName: 'Send for Signature',
+						name: 'sendForSignature',
+						type: 'boolean',
+						default: false,
+						description:
+							'Whether to initiate a DocuSeal e-signature request using the compiled PDF',
+					},
+					{
+						displayName: 'Template Version',
+						name: 'templateVersion',
+						type: 'number',
+						typeOptions: {
+							minValue: 1,
+							numberPrecision: 0,
+						},
+						default: 1,
+						description: 'Specific version of a template to use',
+					},
+				],
+			},
+			// Template: Batch Generate Platform Documents Additional Fields
+			{
+				displayName: 'Additional Fields',
+				name: 'additionalFields',
+				type: 'collection',
+				placeholder: 'Add Field',
+				default: {},
+				displayOptions: {
+					show: {
+						resource: ['template'],
+						operation: ['batchGeneratePlatform'],
+					},
+				},
+				options: [
+					{
+						displayName: 'Attachment Field',
+						name: 'attachmentField',
+						type: 'string',
+						default: '',
+						description: 'Field name or ID on the platform record to attach generated outputs',
+					},
+					{
+						displayName: 'DocuSeal Connection Name or ID',
+						name: 'docusealConnection',
+						type: 'options',
+						typeOptions: {
+							loadOptionsMethod: 'getDocusealConnections',
+						},
+						default: '',
+						description:
+							'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+					},
+					{
+						displayName: 'Expires At',
+						name: 'expiresAt',
+						type: 'dateTime',
+						default: '',
+						description:
+							'ISO 8601 expiration timestamp for generated download links (default: 24 hours)',
+					},
+					{
+						displayName: 'Overwrite Existing',
+						name: 'overwriteExisting',
+						type: 'boolean',
+						default: false,
+						description: 'Whether to overwrite existing attachments on the platform records',
+					},
+					{
+						displayName: 'Send for Signature',
+						name: 'sendForSignature',
+						type: 'boolean',
+						default: false,
+						description:
+							'Whether to initiate a DocuSeal e-signature request using the compiled PDF',
+					},
+					{
+						displayName: 'Template Version',
+						name: 'templateVersion',
+						type: 'number',
+						typeOptions: {
+							minValue: 1,
+							numberPrecision: 0,
+						},
+						default: 1,
+						description: 'Specific version of a template to use',
+					},
+				],
+			},
 		],
 	};
 
@@ -268,17 +698,56 @@ export class ComposeIt implements INodeType {
 					'composeItApi',
 					{
 						method: 'GET',
-						url: 'https://app.composeit.app/api/templates',
+						url: `${COMPOSEIT_API_BASE_URL}/templates`,
 						headers: {
 							Accept: 'application/json',
 						},
 					},
 				);
-				const templates = (responseData.data || []) as IDataObject[];
-				return templates.map((t) => ({
-					name: t.name as string,
-					value: t.id as string,
-				}));
+				const rawTemplates = Array.isArray(responseData)
+					? responseData
+					: (responseData as IDataObject)?.data;
+				const templates = Array.isArray(rawTemplates) ? (rawTemplates as IDataObject[]) : [];
+				return templates
+					.filter((t) => t && t.id !== undefined && t.id !== null && String(t.id) !== '')
+					.map((t) => ({
+						name: String(t.name || t.id),
+						value: String(t.id),
+					}));
+			},
+			async getDocusealConnections(
+				this: ILoadOptionsFunctions,
+			): Promise<INodePropertyOptions[]> {
+				const responseData = await this.helpers.httpRequestWithAuthentication.call(
+					this,
+					'composeItApi',
+					{
+						method: 'GET',
+						url: `${COMPOSEIT_API_BASE_URL}/integrations/connections`,
+						headers: {
+							Accept: 'application/json',
+						},
+					},
+				);
+				const rawConnections = Array.isArray(responseData)
+					? responseData
+					: (responseData as IDataObject)?.data;
+				const connections = Array.isArray(rawConnections)
+					? (rawConnections as DocusealConnection[])
+					: [];
+				return connections
+					.filter(
+						(connection) =>
+							connection &&
+							connection.type === 'docuseal' &&
+							connection.id !== undefined &&
+							connection.id !== null &&
+							String(connection.id) !== '',
+					)
+					.map((connection) => ({
+						name: String(connection.name || connection.id),
+						value: String(connection.id),
+					}));
 			},
 		},
 		resourceMapping: {
@@ -288,19 +757,26 @@ export class ComposeIt implements INodeType {
 					return { fields: [] };
 				}
 				try {
-					const template = await this.helpers.httpRequestWithAuthentication.call(
+					const template = (await this.helpers.httpRequestWithAuthentication.call(
 						this,
 						'composeItApi',
 						{
 							method: 'GET',
-							url: `https://app.composeit.app/api/templates/${templateId}`,
+							url: `${COMPOSEIT_API_BASE_URL}/templates/${encodeURIComponent(templateId)}`,
 							headers: {
 								Accept: 'application/json',
 							},
 						},
-					);
-					const dataSources = template?.definition?.dataSources as DataSourceDefinition[];
-					if (!dataSources || !dataSources.length) {
+					)) as IDataObject | null;
+					const definition =
+						template && typeof template === 'object'
+							? (template.definition as IDataObject | undefined)
+							: undefined;
+					const dataSources =
+						definition && typeof definition === 'object' && Array.isArray(definition.dataSources)
+							? (definition.dataSources as DataSourceDefinition[])
+							: [];
+					if (!dataSources.length) {
 						return { fields: [] };
 					}
 					const fields = parseDatasourcesToResourceMapperFields(dataSources);
@@ -338,7 +814,7 @@ export class ComposeIt implements INodeType {
 							'composeItApi',
 							{
 								method: 'PATCH',
-								url: `https://app.composeit.app/api/templates/${templateId}`,
+								url: `${COMPOSEIT_API_BASE_URL}/templates/${encodeURIComponent(templateId)}`,
 								body,
 								headers: {
 									'Content-Type': 'application/json',
@@ -349,7 +825,7 @@ export class ComposeIt implements INodeType {
 						returnData.push({ json: responseData as IDataObject, pairedItem: { item: i } });
 					} else if (operation === 'generate') {
 						const templateId = this.getNodeParameter('templateId', i) as string;
-						const templateVersion = this.getNodeParameter('templateVersion', i) as string;
+						const rawTemplateVersion = this.getNodeParameter('templateVersion', i);
 						const formats = this.getNodeParameter('formats', i) as string[];
 						const imageType = formats.includes('image')
 							? (this.getNodeParameter('imageType', i) as string)
@@ -362,8 +838,23 @@ export class ComposeIt implements INodeType {
 							? (this.getNodeParameter('jsonData', i) as IDataObject)
 							: {};
 						const data = !isJsonInputMode
-							? ((this.getNodeParameter('dataFields', i) as IDataObject)?.value as IDataObject)
+							? (((this.getNodeParameter('dataFields', i) as IDataObject)?.value as IDataObject) ||
+								{})
 							: {};
+
+						const options = this.getNodeParameter('options', i, {}) as IDataObject;
+
+						let templateVersion: number | undefined;
+						try {
+							templateVersion = parseOptionalTemplateVersion(rawTemplateVersion);
+						} catch (error) {
+							throw new NodeOperationError(this.getNode(), (error as Error).message, {
+								itemIndex: i,
+							});
+						}
+
+						const expiresAt = normalizeOptionalString(options.expiresAt);
+						const docusealConnection = normalizeOptionalString(options.docusealConnection);
 
 						const body: IDataObject = {
 							templateId,
@@ -373,16 +864,222 @@ export class ComposeIt implements INodeType {
 								inputData: { inputMode, jsonData, ...data },
 							},
 						};
-						if (templateVersion) body.templateVersion = templateVersion;
+						if (templateVersion !== undefined) body.templateVersion = templateVersion;
 						if (imageType) body.imageType = imageType;
 						if (isTest !== undefined) body.isTest = isTest;
+						if (expiresAt !== undefined) body.expiresAt = expiresAt;
+						if (typeof options.sendForSignature === 'boolean') {
+							body.sendForSignature = options.sendForSignature;
+						}
+						if (docusealConnection !== undefined) body.docusealConnection = docusealConnection;
 
 						const responseData = await this.helpers.httpRequestWithAuthentication.call(
 							this,
 							'composeItApi',
 							{
 								method: 'POST',
-								url: 'https://app.composeit.app/api/export',
+								url: `${COMPOSEIT_API_BASE_URL}/export`,
+								body,
+								headers: {
+									'Content-Type': 'application/json',
+									Accept: 'application/json',
+								},
+							},
+						);
+						returnData.push({ json: responseData as IDataObject, pairedItem: { item: i } });
+					} else if (operation === 'generatePlatform') {
+						const platform = this.getNodeParameter('platform', i) as string;
+						const templateId = this.getNodeParameter('templateId', i) as string;
+						const tableId = this.getNodeParameter('tableId', i) as string;
+						const recordId = this.getNodeParameter('recordId', i) as string;
+						const baseId = normalizeOptionalString(this.getNodeParameter('baseId', i, ''));
+						const formats = this.getNodeParameter('formats', i, ['pdf']) as string[];
+						const additionalFields = this.getNodeParameter(
+							'additionalFields',
+							i,
+							{},
+						) as IDataObject;
+
+						let templateVersion: number | undefined;
+						try {
+							templateVersion = parseOptionalTemplateVersion(additionalFields.templateVersion);
+						} catch (error) {
+							throw new NodeOperationError(this.getNode(), (error as Error).message, {
+								itemIndex: i,
+							});
+						}
+
+						const attachmentField = normalizeOptionalString(additionalFields.attachmentField);
+						const docusealConnection = normalizeOptionalString(
+							additionalFields.docusealConnection,
+						);
+
+						const body: IDataObject = {
+							templateId,
+							tableId,
+							recordId,
+						};
+						if (baseId !== undefined) body.baseId = baseId;
+						if (Array.isArray(formats) && formats.length > 0) body.formats = formats;
+						if (templateVersion !== undefined) body.templateVersion = templateVersion;
+						if (attachmentField !== undefined) body.attachmentField = attachmentField;
+						if (typeof additionalFields.overwriteExisting === 'boolean') {
+							body.overwriteExisting = additionalFields.overwriteExisting;
+						}
+						if (typeof additionalFields.isTest === 'boolean') {
+							body.isTest = additionalFields.isTest;
+						}
+						if (typeof additionalFields.sendForSignature === 'boolean') {
+							body.sendForSignature = additionalFields.sendForSignature;
+						}
+						if (docusealConnection !== undefined) body.docusealConnection = docusealConnection;
+
+						const responseData = await this.helpers.httpRequestWithAuthentication.call(
+							this,
+							'composeItApi',
+							{
+								method: 'POST',
+								url: `${COMPOSEIT_API_BASE_URL}/export/${encodeURIComponent(platform)}`,
+								body,
+								headers: {
+									'Content-Type': 'application/json',
+									Accept: 'application/json',
+								},
+							},
+						);
+						returnData.push({ json: responseData as IDataObject, pairedItem: { item: i } });
+					} else if (operation === 'batchGenerate') {
+						const templateId = this.getNodeParameter('templateId', i) as string;
+						const formats = this.getNodeParameter('formats', i) as string[];
+						const rawItems = this.getNodeParameter('items', i);
+						const imageType =
+							Array.isArray(formats) && formats.includes('image')
+								? (this.getNodeParameter('imageType', i) as string)
+								: undefined;
+						const additionalFields = this.getNodeParameter(
+							'additionalFields',
+							i,
+							{},
+						) as IDataObject;
+
+						if (!Array.isArray(formats) || formats.length === 0) {
+							throw new NodeOperationError(
+								this.getNode(),
+								'At least one output format must be selected',
+								{ itemIndex: i },
+							);
+						}
+
+						let batchItems: IDataObject[];
+						let templateVersion: number | undefined;
+						try {
+							batchItems = parseBatchItems(rawItems);
+							templateVersion = parseOptionalTemplateVersion(additionalFields.templateVersion);
+						} catch (error) {
+							throw new NodeOperationError(this.getNode(), (error as Error).message, {
+								itemIndex: i,
+							});
+						}
+
+						const expiresAt = normalizeOptionalString(additionalFields.expiresAt);
+						const docusealConnection = normalizeOptionalString(
+							additionalFields.docusealConnection,
+						);
+
+						const body: IDataObject = {
+							templateId,
+							formats,
+							items: batchItems,
+						};
+						if (templateVersion !== undefined) body.templateVersion = templateVersion;
+						if (imageType) body.imageType = imageType;
+						if (expiresAt !== undefined) body.expiresAt = expiresAt;
+						if (typeof additionalFields.sendForSignature === 'boolean') {
+							body.sendForSignature = additionalFields.sendForSignature;
+						}
+						if (docusealConnection !== undefined) body.docusealConnection = docusealConnection;
+
+						const responseData = await this.helpers.httpRequestWithAuthentication.call(
+							this,
+							'composeItApi',
+							{
+								method: 'POST',
+								url: `${COMPOSEIT_API_BASE_URL}/export/batch`,
+								body,
+								headers: {
+									'Content-Type': 'application/json',
+									Accept: 'application/json',
+								},
+							},
+						);
+						returnData.push({ json: responseData as IDataObject, pairedItem: { item: i } });
+					} else if (operation === 'batchGeneratePlatform') {
+						const platform = this.getNodeParameter('platform', i) as string;
+						const templateId = this.getNodeParameter('templateId', i) as string;
+						const rawRecordIds = this.getNodeParameter('recordIds', i);
+						const formats = this.getNodeParameter('formats', i) as string[];
+						const imageType =
+							Array.isArray(formats) && formats.includes('image')
+								? (this.getNodeParameter('imageType', i) as string)
+								: undefined;
+						const additionalFields = this.getNodeParameter(
+							'additionalFields',
+							i,
+							{},
+						) as IDataObject;
+
+						if (!Array.isArray(formats) || formats.length === 0) {
+							throw new NodeOperationError(
+								this.getNode(),
+								'At least one output format must be selected',
+								{ itemIndex: i },
+							);
+						}
+
+						let recordIds: string[];
+						let templateVersion: number | undefined;
+						try {
+							recordIds = parseRecordIds(rawRecordIds);
+							templateVersion = parseOptionalTemplateVersion(additionalFields.templateVersion);
+						} catch (error) {
+							throw new NodeOperationError(this.getNode(), (error as Error).message, {
+								itemIndex: i,
+							});
+						}
+
+						const baseId = normalizeOptionalString(this.getNodeParameter('baseId', i, ''));
+						const tableId = normalizeOptionalString(this.getNodeParameter('tableId', i, ''));
+						const attachmentField = normalizeOptionalString(additionalFields.attachmentField);
+						const expiresAt = normalizeOptionalString(additionalFields.expiresAt);
+						const docusealConnection = normalizeOptionalString(
+							additionalFields.docusealConnection,
+						);
+
+						const body: IDataObject = {
+							templateId,
+							recordIds,
+							formats,
+						};
+						if (baseId !== undefined) body.baseId = baseId;
+						if (tableId !== undefined) body.tableId = tableId;
+						if (templateVersion !== undefined) body.templateVersion = templateVersion;
+						if (imageType) body.imageType = imageType;
+						if (attachmentField !== undefined) body.attachmentField = attachmentField;
+						if (typeof additionalFields.overwriteExisting === 'boolean') {
+							body.overwriteExisting = additionalFields.overwriteExisting;
+						}
+						if (expiresAt !== undefined) body.expiresAt = expiresAt;
+						if (typeof additionalFields.sendForSignature === 'boolean') {
+							body.sendForSignature = additionalFields.sendForSignature;
+						}
+						if (docusealConnection !== undefined) body.docusealConnection = docusealConnection;
+
+						const responseData = await this.helpers.httpRequestWithAuthentication.call(
+							this,
+							'composeItApi',
+							{
+								method: 'POST',
+								url: `${COMPOSEIT_API_BASE_URL}/export/batch/${encodeURIComponent(platform)}`,
 								body,
 								headers: {
 									'Content-Type': 'application/json',
@@ -402,6 +1099,12 @@ export class ComposeIt implements INodeType {
 						pairedItem: { item: i },
 					});
 					continue;
+				}
+				if (error instanceof NodeOperationError) {
+					throw new NodeOperationError(this.getNode(), error.message, { itemIndex: i });
+				}
+				if (error instanceof NodeApiError) {
+					throw new NodeApiError(this.getNode(), error as unknown as JsonObject, { itemIndex: i });
 				}
 				throw new NodeApiError(this.getNode(), error as unknown as JsonObject, { itemIndex: i });
 			}

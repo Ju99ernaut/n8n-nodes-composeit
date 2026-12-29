@@ -23,7 +23,7 @@ export class ComposeItApi implements ICredentialType {
 			typeOptions: { password: true },
 			default: '',
 			description:
-				'Enter your API key with at least templates.read and documents.write permissions.',
+				'Your ComposeIt API key. Required permissions depend on the operation: templates:read, templates:write, documents:read, documents:write, assets:read, assets:write.',
 		},
 	];
 
@@ -31,7 +31,7 @@ export class ComposeItApi implements ICredentialType {
 		type: 'generic',
 		properties: {
 			headers: {
-				'X-API-KEY': '={{$credentials.apiKey}}',
+				'x-api-key': '={{$credentials.apiKey}}',
 			},
 		},
 	};

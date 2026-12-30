@@ -715,9 +715,7 @@ export class ComposeIt implements INodeType {
 						value: String(t.id),
 					}));
 			},
-			async getDocusealConnections(
-				this: ILoadOptionsFunctions,
-			): Promise<INodePropertyOptions[]> {
+			async getDocusealConnections(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
 				const responseData = await this.helpers.httpRequestWithAuthentication.call(
 					this,
 					'composeItApi',
@@ -838,8 +836,8 @@ export class ComposeIt implements INodeType {
 							? (this.getNodeParameter('jsonData', i) as IDataObject)
 							: {};
 						const data = !isJsonInputMode
-							? (((this.getNodeParameter('dataFields', i) as IDataObject)?.value as IDataObject) ||
-								{})
+							? ((this.getNodeParameter('dataFields', i) as IDataObject)?.value as IDataObject) ||
+								{}
 							: {};
 
 						const options = this.getNodeParameter('options', i, {}) as IDataObject;
@@ -910,9 +908,7 @@ export class ComposeIt implements INodeType {
 						}
 
 						const attachmentField = normalizeOptionalString(additionalFields.attachmentField);
-						const docusealConnection = normalizeOptionalString(
-							additionalFields.docusealConnection,
-						);
+						const docusealConnection = normalizeOptionalString(additionalFields.docusealConnection);
 
 						const body: IDataObject = {
 							templateId,
@@ -982,9 +978,7 @@ export class ComposeIt implements INodeType {
 						}
 
 						const expiresAt = normalizeOptionalString(additionalFields.expiresAt);
-						const docusealConnection = normalizeOptionalString(
-							additionalFields.docusealConnection,
-						);
+						const docusealConnection = normalizeOptionalString(additionalFields.docusealConnection);
 
 						const body: IDataObject = {
 							templateId,
@@ -1051,9 +1045,7 @@ export class ComposeIt implements INodeType {
 						const tableId = normalizeOptionalString(this.getNodeParameter('tableId', i, ''));
 						const attachmentField = normalizeOptionalString(additionalFields.attachmentField);
 						const expiresAt = normalizeOptionalString(additionalFields.expiresAt);
-						const docusealConnection = normalizeOptionalString(
-							additionalFields.docusealConnection,
-						);
+						const docusealConnection = normalizeOptionalString(additionalFields.docusealConnection);
 
 						const body: IDataObject = {
 							templateId,

@@ -227,20 +227,6 @@ export class ComposeIt implements INodeType {
 			},
 			// Template: Generate Platform Document fields
 			{
-				displayName: 'Table ID',
-				name: 'tableId',
-				type: 'string',
-				required: true,
-				default: '',
-				displayOptions: {
-					show: {
-						resource: ['template'],
-						operation: ['generatePlatform'],
-					},
-				},
-				description: 'ID of the table containing the record',
-			},
-			{
 				displayName: 'Record ID',
 				name: 'recordId',
 				type: 'string',
@@ -253,19 +239,6 @@ export class ComposeIt implements INodeType {
 					},
 				},
 				description: 'ID of the record to generate a document from',
-			},
-			{
-				displayName: 'Base ID',
-				name: 'baseId',
-				type: 'string',
-				default: '',
-				displayOptions: {
-					show: {
-						resource: ['template'],
-						operation: ['generatePlatform'],
-					},
-				},
-				description: 'Required for Airtable, Baserow, and NocoDB; optional for Fibery',
 			},
 			{
 				displayName: 'Formats',
@@ -421,7 +394,7 @@ export class ComposeIt implements INodeType {
 						},
 						default: '',
 						description:
-							'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+							'DocuSeal connection to use. Not needed if already configured on the template. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 					},
 					{
 						displayName: 'Expires At',
@@ -437,7 +410,7 @@ export class ComposeIt implements INodeType {
 						type: 'boolean',
 						default: false,
 						description:
-							'Whether to initiate a DocuSeal e-signature request using the compiled PDF',
+							'Whether to initiate a DocuSeal e-signature request using the compiled PDF. Not needed if already configured on the template.',
 					},
 				],
 			},
@@ -458,32 +431,6 @@ export class ComposeIt implements INodeType {
 					'JSON array of items to generate. Each item supports data, metadata, expiresAt, formats, and docusealSettings.',
 			},
 			// Template: Batch Generate Platform Documents fields
-			{
-				displayName: 'Base ID',
-				name: 'baseId',
-				type: 'string',
-				default: '',
-				displayOptions: {
-					show: {
-						resource: ['template'],
-						operation: ['batchGeneratePlatform'],
-					},
-				},
-				description: 'Required for Airtable, Baserow, and NocoDB; optional for Fibery',
-			},
-			{
-				displayName: 'Table ID',
-				name: 'tableId',
-				type: 'string',
-				default: '',
-				displayOptions: {
-					show: {
-						resource: ['template'],
-						operation: ['batchGeneratePlatform'],
-					},
-				},
-				description: 'Table ID for the platform records',
-			},
 			{
 				displayName: 'Record IDs',
 				name: 'recordIds',
@@ -517,7 +464,16 @@ export class ComposeIt implements INodeType {
 						name: 'attachmentField',
 						type: 'string',
 						default: '',
-						description: 'Field name or ID on the platform record to attach generated outputs',
+						description:
+							'Field name or ID on the platform record to attach generated outputs. Not needed if already configured on the template.',
+					},
+					{
+						displayName: 'Base ID',
+						name: 'baseId',
+						type: 'string',
+						default: '',
+						description:
+							'ID of the base containing the record. Optional for Fibery, and not needed if already configured on the template.',
 					},
 					{
 						displayName: 'DocuSeal Connection Name or ID',
@@ -528,14 +484,15 @@ export class ComposeIt implements INodeType {
 						},
 						default: '',
 						description:
-							'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+							'DocuSeal connection to use. Not needed if already configured on the template. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 					},
 					{
-						displayName: 'Overwrite Existing',
+						displayName: 'Overwrite Existing Attachments',
 						name: 'overwriteExisting',
 						type: 'boolean',
 						default: false,
-						description: 'Whether to overwrite existing attachments on the platform record',
+						description:
+							'Whether to overwrite existing attachments on the platform record. Not needed if already configured on the template.',
 					},
 					{
 						displayName: 'Send for Signature',
@@ -543,7 +500,15 @@ export class ComposeIt implements INodeType {
 						type: 'boolean',
 						default: false,
 						description:
-							'Whether to initiate a DocuSeal e-signature request using the compiled PDF',
+							'Whether to initiate a DocuSeal e-signature request using the compiled PDF. Not needed if already configured on the template.',
+					},
+					{
+						displayName: 'Table ID',
+						name: 'tableId',
+						type: 'string',
+						default: '',
+						description:
+							'ID of the table containing the record. Not needed if already configured on the template.',
 					},
 					{
 						displayName: 'Template Version',
@@ -588,7 +553,7 @@ export class ComposeIt implements INodeType {
 						},
 						default: '',
 						description:
-							'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+							'DocuSeal connection to use. Not needed if already configured on the template. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 					},
 					{
 						displayName: 'Expires At',
@@ -604,7 +569,7 @@ export class ComposeIt implements INodeType {
 						type: 'boolean',
 						default: false,
 						description:
-							'Whether to initiate a DocuSeal e-signature request using the compiled PDF',
+							'Whether to initiate a DocuSeal e-signature request using the compiled PDF. Not needed if already configured on the template.',
 					},
 					{
 						displayName: 'Template Version',
@@ -638,7 +603,16 @@ export class ComposeIt implements INodeType {
 						name: 'attachmentField',
 						type: 'string',
 						default: '',
-						description: 'Field name or ID on the platform record to attach generated outputs',
+						description:
+							'Field name or ID on the platform records to attach generated outputs. Not needed if already configured on the template.',
+					},
+					{
+						displayName: 'Base ID',
+						name: 'baseId',
+						type: 'string',
+						default: '',
+						description:
+							'ID of the base containing the records. Optional for Fibery, and not needed if already configured on the template.',
 					},
 					{
 						displayName: 'DocuSeal Connection Name or ID',
@@ -649,7 +623,7 @@ export class ComposeIt implements INodeType {
 						},
 						default: '',
 						description:
-							'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+							'DocuSeal connection to use. Not needed if already configured on the template. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 					},
 					{
 						displayName: 'Expires At',
@@ -660,11 +634,12 @@ export class ComposeIt implements INodeType {
 							'ISO 8601 expiration timestamp for generated download links (default: 24 hours)',
 					},
 					{
-						displayName: 'Overwrite Existing',
+						displayName: 'Overwrite Existing Attachments',
 						name: 'overwriteExisting',
 						type: 'boolean',
 						default: false,
-						description: 'Whether to overwrite existing attachments on the platform records',
+						description:
+							'Whether to overwrite existing attachments on the platform records. Not needed if already configured on the template.',
 					},
 					{
 						displayName: 'Send for Signature',
@@ -672,7 +647,15 @@ export class ComposeIt implements INodeType {
 						type: 'boolean',
 						default: false,
 						description:
-							'Whether to initiate a DocuSeal e-signature request using the compiled PDF',
+							'Whether to initiate a DocuSeal e-signature request using the compiled PDF. Not needed if already configured on the template.',
+					},
+					{
+						displayName: 'Table ID',
+						name: 'tableId',
+						type: 'string',
+						default: '',
+						description:
+							'ID of the table containing the records. Not needed if already configured on the template.',
 					},
 					{
 						displayName: 'Template Version',
@@ -888,9 +871,7 @@ export class ComposeIt implements INodeType {
 					} else if (operation === 'generatePlatform') {
 						const platform = this.getNodeParameter('platform', i) as string;
 						const templateId = this.getNodeParameter('templateId', i) as string;
-						const tableId = this.getNodeParameter('tableId', i) as string;
 						const recordId = this.getNodeParameter('recordId', i) as string;
-						const baseId = normalizeOptionalString(this.getNodeParameter('baseId', i, ''));
 						const formats = this.getNodeParameter('formats', i, ['pdf']) as string[];
 						const additionalFields = this.getNodeParameter(
 							'additionalFields',
@@ -907,15 +888,17 @@ export class ComposeIt implements INodeType {
 							});
 						}
 
+						const baseId = normalizeOptionalString(additionalFields.baseId);
+						const tableId = normalizeOptionalString(additionalFields.tableId);
 						const attachmentField = normalizeOptionalString(additionalFields.attachmentField);
 						const docusealConnection = normalizeOptionalString(additionalFields.docusealConnection);
 
 						const body: IDataObject = {
 							templateId,
-							tableId,
 							recordId,
 						};
 						if (baseId !== undefined) body.baseId = baseId;
+						if (tableId !== undefined) body.tableId = tableId;
 						if (Array.isArray(formats) && formats.length > 0) body.formats = formats;
 						if (templateVersion !== undefined) body.templateVersion = templateVersion;
 						if (attachmentField !== undefined) body.attachmentField = attachmentField;
@@ -1041,8 +1024,8 @@ export class ComposeIt implements INodeType {
 							});
 						}
 
-						const baseId = normalizeOptionalString(this.getNodeParameter('baseId', i, ''));
-						const tableId = normalizeOptionalString(this.getNodeParameter('tableId', i, ''));
+						const baseId = normalizeOptionalString(additionalFields.baseId);
+						const tableId = normalizeOptionalString(additionalFields.tableId);
 						const attachmentField = normalizeOptionalString(additionalFields.attachmentField);
 						const expiresAt = normalizeOptionalString(additionalFields.expiresAt);
 						const docusealConnection = normalizeOptionalString(additionalFields.docusealConnection);

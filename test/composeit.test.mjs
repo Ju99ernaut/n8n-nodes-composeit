@@ -313,11 +313,11 @@ describe('ComposeIt execute', () => {
 				operation: 'generatePlatform',
 				platform: 'airtable',
 				templateId: 'tpl_1',
-				tableId: 'tbl_1',
 				recordId: 'rec_1',
-				baseId: 'app_1',
 				formats: ['pdf'],
 				additionalFields: {
+					baseId: 'app_1',
+					tableId: 'tbl_1',
 					templateVersion: 2,
 					attachmentField: 'PDF Output',
 					overwriteExisting: true,
@@ -344,6 +344,27 @@ describe('ComposeIt execute', () => {
 			sendForSignature: true,
 			docusealConnection: 'conn_ds',
 		});
+
+		const { ctx: minCtx, calls: minCalls } = createMockExecuteContext(
+			{
+				resource: 'template',
+				operation: 'generatePlatform',
+				platform: 'airtable',
+				templateId: 'tpl_1',
+				recordId: 'rec_1',
+				formats: ['pdf'],
+				additionalFields: {},
+			},
+			{ response: { pdf: 'https://example.com/p.pdf' } },
+		);
+		await node.execute.call(minCtx);
+		assert.deepEqual(minCalls[0].requestOptions.body, {
+			templateId: 'tpl_1',
+			recordId: 'rec_1',
+			formats: ['pdf'],
+		});
+		assert.equal('baseId' in minCalls[0].requestOptions.body, false);
+		assert.equal('tableId' in minCalls[0].requestOptions.body, false);
 	});
 
 	it('template -> batchGenerate validates items and posts to /export/batch', async () => {
@@ -396,11 +417,11 @@ describe('ComposeIt execute', () => {
 				operation: 'batchGeneratePlatform',
 				platform: 'nocodb',
 				templateId: 'tpl_1',
-				baseId: 'base_1',
-				tableId: 'tbl_1',
 				recordIds: 'rec1, rec2, , rec3',
 				formats: ['pdf'],
 				additionalFields: {
+					baseId: 'base_1',
+					tableId: 'tbl_1',
 					attachmentField: 'File',
 					overwriteExisting: false,
 				},

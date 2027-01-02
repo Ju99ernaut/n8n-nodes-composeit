@@ -195,6 +195,26 @@ describe('ComposeIt methods', () => {
 		assert.equal(calls[0].requestOptions.url, `${COMPOSEIT_API_BASE_URL}/integrations/connections`);
 	});
 
+	it('getResendConnections filters strictly to type === "resend"', async () => {
+		const { ctx, calls } = createMockExecuteContext(
+			{},
+			{
+				response: [
+					{ id: 'res_1', name: 'Resend Main', type: 'resend' },
+					{ id: 'conn_1', name: 'DocuSeal Prod', type: 'docuseal' },
+					{ id: 'res_2', type: 'resend' },
+					{ id: '', name: 'Empty ID', type: 'resend' },
+				],
+			},
+		);
+		const res = await node.methods.loadOptions.getResendConnections.call(ctx);
+		assert.deepEqual(res, [
+			{ name: 'Resend Main', value: 'res_1' },
+			{ name: 'res_2', value: 'res_2' },
+		]);
+		assert.equal(calls[0].requestOptions.url, `${COMPOSEIT_API_BASE_URL}/integrations/connections`);
+	});
+
 	it('getTemplateFields handles missing definition and encodes templateId', async () => {
 		const { ctx, calls } = createMockExecuteContext(
 			{ templateId: 'tpl/with space' },
@@ -268,11 +288,13 @@ describe('ComposeIt execute', () => {
 			},
 		});
 		assert.equal('expiresAt' in calls[0].requestOptions.body, false);
+		assert.equal('sendEmail' in calls[0].requestOptions.body, false);
+		assert.equal('resendConnectionId' in calls[0].requestOptions.body, false);
 		assert.equal('sendForSignature' in calls[0].requestOptions.body, false);
 		assert.equal('docusealConnection' in calls[0].requestOptions.body, false);
 	});
 
-	it('template -> generate includes expiresAt and DocuSeal fields when provided', async () => {
+	it('template -> generate includes expiresAt, Resend, and DocuSeal fields when provided', async () => {
 		const { ctx, calls } = createMockExecuteContext({
 			resource: 'template',
 			operation: 'generate',
@@ -284,6 +306,8 @@ describe('ComposeIt execute', () => {
 			jsonData: { invoiceNo: 'INV-1' },
 			options: {
 				expiresAt: '2026-09-01T00:00:00.000Z',
+				sendEmail: true,
+				resendConnectionId: 'res_1',
 				sendForSignature: true,
 				docusealConnection: 'conn_1',
 			},
@@ -301,6 +325,8 @@ describe('ComposeIt execute', () => {
 				},
 			},
 			expiresAt: '2026-09-01T00:00:00.000Z',
+			sendEmail: true,
+			resendConnectionId: 'res_1',
 			sendForSignature: true,
 			docusealConnection: 'conn_1',
 		});
@@ -322,6 +348,8 @@ describe('ComposeIt execute', () => {
 					attachmentField: 'PDF Output',
 					overwriteExisting: true,
 					isTest: false,
+					sendEmail: true,
+					resendConnectionId: 'res_1',
 					sendForSignature: true,
 					docusealConnection: 'conn_ds',
 				},
@@ -341,6 +369,8 @@ describe('ComposeIt execute', () => {
 			attachmentField: 'PDF Output',
 			overwriteExisting: true,
 			isTest: false,
+			sendEmail: true,
+			resendConnectionId: 'res_1',
 			sendForSignature: true,
 			docusealConnection: 'conn_ds',
 		});
@@ -352,7 +382,7 @@ describe('ComposeIt execute', () => {
 				platform: 'airtable',
 				templateId: 'tpl_1',
 				recordId: 'rec_1',
-				formats: ['pdf'],
+				formats: [],
 				additionalFields: {},
 			},
 			{ response: { pdf: 'https://example.com/p.pdf' } },
@@ -361,10 +391,12 @@ describe('ComposeIt execute', () => {
 		assert.deepEqual(minCalls[0].requestOptions.body, {
 			templateId: 'tpl_1',
 			recordId: 'rec_1',
-			formats: ['pdf'],
 		});
 		assert.equal('baseId' in minCalls[0].requestOptions.body, false);
 		assert.equal('tableId' in minCalls[0].requestOptions.body, false);
+		assert.equal('formats' in minCalls[0].requestOptions.body, false);
+		assert.equal('sendEmail' in minCalls[0].requestOptions.body, false);
+		assert.equal('resendConnectionId' in minCalls[0].requestOptions.body, false);
 	});
 
 	it('template -> batchGenerate validates items and posts to /export/batch', async () => {
@@ -379,6 +411,8 @@ describe('ComposeIt execute', () => {
 				additionalFields: {
 					templateVersion: 3,
 					expiresAt: '2026-09-01T00:00:00.000Z',
+					sendEmail: true,
+					resendConnectionId: 'res_1',
 					sendForSignature: true,
 					docusealConnection: 'conn_ds',
 				},
@@ -394,6 +428,8 @@ describe('ComposeIt execute', () => {
 			templateVersion: 3,
 			imageType: 'jpg',
 			expiresAt: '2026-09-01T00:00:00.000Z',
+			sendEmail: true,
+			resendConnectionId: 'res_1',
 			sendForSignature: true,
 			docusealConnection: 'conn_ds',
 		});
@@ -424,6 +460,8 @@ describe('ComposeIt execute', () => {
 					tableId: 'tbl_1',
 					attachmentField: 'File',
 					overwriteExisting: false,
+					sendEmail: true,
+					resendConnectionId: 'res_1',
 				},
 			},
 			{ response: { batchId: 'b_2', totalCount: 3, status: 'queued', documents: [] } },
@@ -438,7 +476,30 @@ describe('ComposeIt execute', () => {
 			tableId: 'tbl_1',
 			attachmentField: 'File',
 			overwriteExisting: false,
+			sendEmail: true,
+			resendConnectionId: 'res_1',
 		});
+
+		const { ctx: minCtx, calls: minCalls } = createMockExecuteContext(
+			{
+				resource: 'template',
+				operation: 'batchGeneratePlatform',
+				platform: 'nocodb',
+				templateId: 'tpl_1',
+				recordIds: ['rec1', 'rec2'],
+				formats: [],
+				additionalFields: {},
+			},
+			{ response: { batchId: 'b_3', totalCount: 2, status: 'queued', documents: [] } },
+		);
+		await node.execute.call(minCtx);
+		assert.deepEqual(minCalls[0].requestOptions.body, {
+			templateId: 'tpl_1',
+			recordIds: ['rec1', 'rec2'],
+		});
+		assert.equal('formats' in minCalls[0].requestOptions.body, false);
+		assert.equal('sendEmail' in minCalls[0].requestOptions.body, false);
+		assert.equal('resendConnectionId' in minCalls[0].requestOptions.body, false);
 
 		const { ctx: badCtx } = createMockExecuteContext({
 			resource: 'template',
